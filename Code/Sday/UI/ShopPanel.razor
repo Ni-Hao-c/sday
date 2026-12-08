@@ -1,0 +1,91 @@
+@using System
+@using System.Linq
+@using Sandbox.UI
+@namespace Sday
+@inherits Panel
+
+@{
+	var sp = SdayPlayer.Local;
+	var director = DirectorSystem.Current;
+	var shop = ShopService.Current;
+	var guard = GuardNpc.Current;
+	var credits = sp?.Credits ?? 0;
+	var isOpen = director?.IsShopOpen == true;
+	var canBuyAmmo = isOpen && credits >= ContentCatalog.AmmoRefillCost;
+	var guardNeedsHeal = guard is { IsAlive: true } && guard.Health < guard.MaxHealth;
+	var repairsLeft = shop?.GuardRepairsRemaining ?? 0;
+	var canRepairGuard = isOpen && guardNeedsHeal && repairsLeft > 0 && credits >= ContentCatalog.GuardRepairCost;
+	var buyableWeapons = ContentCatalog.Weapons.Where( w => !w.IsStarter ).ToList();
+}
+
+<root class="shop-backdrop">
+	<div class="shop-modal">
+		<div class="shop-header">
+			<div class="shop-title-group">
+				<span class="shop-title">战术补给商店</span>
+				<span class="shop-badge @(isOpen ? "open" : "locked")">
+					@(isOpen ? "喘息期 · 已开放购买" : "战斗期锁定 · 仅预览")
+				</span>
+			</div>
+			<div class="shop-header-right">
+				<span class="shop-balance">@($"余额 {credits}G")</span>
+				<div class="shop-close" onclick="@CloseShop">关闭 [B]</div>
+			</div>
+		</div>
+
+		<div class="services-row">
+			<div class="service-btn @(canBuyAmmo ? "enabled" : "disabled")" onclick="@BuyAmmo">
+				<span class="item-name">补满全部弹药</span>
+				<span class="item-meta">补充所有已购枪械备弹</span>
+				<span class="item-price">@($"{ContentCatalog.AmmoRefillCost}G")</span>
+			</div>
+
+			<div class="service-btn @(canRepairGuard ? "enabled" : "disabled")" onclick="@RepairGuard">
+				<span class="item-name">修复守卫 (+25% HP)</span>
+				<span class="item-meta">@($"本轮剩余 {repairsLeft}/{ContentCatalog.MaxGuardRepairsPerRelax} 次")</span>
+				<span class="item-price">@($"{ContentCatalog.GuardRepairCost}G")</span>
+			</div>
+		</div>
+
+		<div class="weapons-grid">
+			@foreach ( var weapon in buyableWeapons )
+			{
+				var owned = sp?.OwnsWeapon( weapon ) == true;
+				var affordable = isOpen && !owned && credits >= weapon.Price;
+				var ident = weapon.Ident;
+
+				<div class="weapon-card @(owned ? "owned" : affordable ? "affordable" : "unavailable")"
+					 onclick="@(() => BuyWeapon( ident ))">
+					<div class="weapon-top">
+						<span class="slot-tag">@($"槽位 {weapon.Slot + 1}")</span>
+						<span class="item-price">@(owned ? "已拥有" : $"{weapon.Price}G")</span>
+					</div>
+					<span class="item-name">@weapon.DisplayName</span>
+				</div>
+			}
+		</div>
+	</div>
+</root>
+
+@code {
+	private void CloseShop()
+	{
+		if ( SdayPlayer.Local is { } sp )
+			sp.IsShopVisible = false;
+	}
+
+	private void BuyWeapon( string ident )
+	{
+		ShopService.Current?.RequestBuyWeapon( ident );
+	}
+
+	private void BuyAmmo()
+	{
+		ShopService.Current?.RequestBuyAmmoRefill();
+	}
+
+	private void RepairGuard()
+	{
+		ShopService.Current?.RequestRepairGuard();
+	}
+}

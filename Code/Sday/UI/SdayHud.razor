@@ -1,0 +1,283 @@
+@using System
+@using System.Linq
+@using Sandbox
+@using Sandbox.UI
+@namespace Sday
+@inherits PanelComponent
+
+@{
+	var match = MatchSystem.Current;
+	var director = DirectorSystem.Current;
+	var guard = GuardNpc.Current;
+	var sp = SdayPlayer.Local;
+	var player = sp?.Player ?? Player.LocalPlayer;
+	var isEnded = match is { State: MatchState.Victory or MatchState.Defeat };
+	var isDead = player is { IsDead: true };
+	var shopVisible = sp?.IsShopVisible == true && !isEnded && !isDead;
+	var guardHp = guard?.Health ?? 0f;
+	var guardMax = guard?.MaxHealth ?? GuardNpc.DefaultMaxHealth;
+	var guardPct = guardMax > 0f ? Math.Clamp( (guardHp / guardMax) * 100f, 0f, 100f ) : 0f;
+	var guardCritical = guardPct <= 30f;
+	var guardUnderAttack = guard?.IsUnderAttack == true;
+	var intensityPct = Math.Clamp( (director?.Intensity ?? 0f) * 100f, 0f, 100f );
+	var isRelax = director?.State == DirectorState.Relax;
+	var isFinale = director?.State == DirectorState.Finale;
+}
+
+<root class="sday-hud @(isEnded || shopVisible ? "interactive" : "")">
+
+	@* Red vignette on player damage *@
+	@if ( player is { DamageFlash: > 0.01f } && !isDead )
+	{
+		<div class="damage-vignette" style="opacity: @player.DamageFlash.ToString("0.00");"></div>
+	}
+
+	@* Top-left tactical cluster: Director state + Guard HP + Team alive (keeps top-center & top-right free) *@
+	<div class="top-left-cluster">
+		<div class="director-card @(GetDirectorClass( director?.State ?? DirectorState.Idle ))">
+			<div class="phase-block">
+				<span class="micro-label">@GetCycleCaption( director )</span>
+				<span class="phase-title">@GetDirectorLabel( director?.State ?? DirectorState.Idle )</span>
+				<div class="intensity-track">
+					<div class="intensity-fill" style="width: @intensityPct.ToString("0.0")%;"></div>
+				</div>
+			</div>
+
+			<div class="v-divider"></div>
+
+			<div class="guard-block @(guardUnderAttack ? "under-attack" : "") @(guardCritical ? "critical" : "")">
+				<div class="guard-header">
+					<span class="micro-label">守卫生命</span>
+					@if ( guard?.IsRoaming == true )
+					{
+						<span class="tag-pill roaming">转移中</span>
+					}
+					else if ( guardUnderAttack )
+					{
+						<span class="tag-pill alert">受击</span>
+					}
+					<span class="guard-numbers">@($"{guardHp:0}/{guardMax:0}")</span>
+				</div>
+				<div class="guard-bar-track">
+					<div class="guard-bar-fill @(guardCritical ? "low" : guardPct <= 60f ? "mid" : "")" style="width: @guardPct.ToString("0.0")%;"></div>
+				</div>
+			</div>
+
+			<div class="v-divider"></div>
+
+			<div class="counter-block">
+				@if ( isRelax )
+				{
+					<span class="micro-label">喘息倒计时</span>
+					<span class="counter-value relax">@($"{MathF.Ceiling( director?.StateTimeRemaining ?? 0f ):0}s")</span>
+				}
+				else if ( isFinale )
+				{
+					<span class="micro-label">终局剩余</span>
+					<span class="counter-value finale">@($"{MathF.Ceiling( director?.StateTimeRemaining ?? 0f ):0}s · {director?.AliveEnemyCount ?? 0}敌")</span>
+				}
+				else
+				{
+					<span class="micro-label">场内敌军</span>
+					<span class="counter-value combat">@($"{director?.AliveEnemyCount ?? 0}")</span>
+				}
+				<span class="team-caption">@($"存活 {match?.AlivePlayerCount ?? 0}/{match?.TotalPlayerCount ?? 0}")</span>
+			</div>
+		</div>
+	</div>
+
+	@* Transient Director state transition banner *@
+	@if ( _bannerTimer < 3.0f && !string.IsNullOrEmpty( _lastBannerTitle ) && !isEnded && !shopVisible )
+	{
+		<div class="director-banner @(GetDirectorClass( director?.State ?? DirectorState.Idle ))">
+			<span class="banner-title">@_lastBannerTitle</span>
+			@if ( !string.IsNullOrEmpty( _lastBannerSubtitle ) )
+			{
+				<span class="banner-subtitle">@_lastBannerSubtitle</span>
+			}
+		</div>
+	}
+
+	@* Bottom-center dock (between Sandbox Vitals left and Ammo right) *@
+	@if ( !isDead && !isEnded )
+	{
+		<div class="bottom-dock">
+			@if ( !string.IsNullOrEmpty( sp?.StatusBanner ) )
+			{
+				<div class="status-toast">@sp.StatusBanner</div>
+			}
+
+			<div class="dock-bar">
+				<div class="stat-chip gold">
+					<span class="stat-label">资源</span>
+					<span class="stat-value">@($"{sp?.Credits ?? 0}G")</span>
+				</div>
+				<div class="stat-chip">
+					<span class="stat-label">击杀</span>
+					<span class="stat-value">@($"{sp?.Kills ?? 0}")</span>
+				</div>
+
+				<div class="dock-sep"></div>
+
+				<div class="action-chip @(isRelax ? "ready" : "locked")">
+					<span class="keycap">B</span>
+					<span>@(isRelax ? "战术商店（已开放）" : "商店（喘息开放）")</span>
+				</div>
+
+				@if ( isRelax )
+				{
+					<div class="action-chip ready">
+						<span class="keycap">F</span>
+						<span>提前迎战</span>
+					</div>
+				}
+			</div>
+		</div>
+	}
+
+	@* [B] Tactical Shop Modal *@
+	@if ( shopVisible )
+	{
+		<ShopPanel />
+	}
+
+	@* Death card while waiting for teammate-backed respawn *@
+	@if ( isDead && !isEnded )
+	{
+		var respawnDelay = MathF.Max( 1f, match?.GetRespawnDelay() ?? 12f );
+		var progress = Math.Clamp( 1f - (player.RespawnRemaining / respawnDelay), 0f, 1f ) * 100f;
+
+		<div class="death-overlay">
+			<div class="death-card">
+				<span class="death-kicker">你已倒下</span>
+				<span class="death-reason">@(string.IsNullOrEmpty( player.DeathReason ) ? "在防线中阵亡" : player.DeathReason)</span>
+				<div class="respawn-track">
+					<div class="respawn-fill" style="width: @progress.ToString("0.0")%;"></div>
+				</div>
+				<span class="respawn-hint">@($"等待队友坚持 · {MathF.Ceiling( player.RespawnRemaining ):0} 秒后重返防线")</span>
+			</div>
+		</div>
+	}
+
+	@* Victory / Defeat modal *@
+	@if ( isEnded )
+	{
+		var isVictory = match.State == MatchState.Victory;
+		<div class="end-overlay">
+			<div class="end-card @(isVictory ? "victory" : "defeat")">
+				<span class="end-kicker">@(isVictory ? "MISSION COMPLETE" : "MISSION FAILED")</span>
+				<span class="end-title">@GetEndTitle( match )</span>
+				<span class="end-subtitle">@GetEndSubtitle( match )</span>
+
+				<div class="end-stats">
+					<div class="end-stat">
+						<span class="micro-label">坚守时长</span>
+						<span class="end-stat-val">@FormatDuration( match.MatchElapsedSeconds )</span>
+					</div>
+					<div class="end-stat">
+						<span class="micro-label">全队击杀</span>
+						<span class="end-stat-val">@($"{director?.TotalKills ?? 0}")</span>
+					</div>
+					<div class="end-stat">
+						<span class="micro-label">个人击杀</span>
+						<span class="end-stat-val">@($"{sp?.Kills ?? 0}")</span>
+					</div>
+					<div class="end-stat">
+						<span class="micro-label">累计资源</span>
+						<span class="end-stat-val">@($"{EconomySystem.Current?.TeamEarnedCredits ?? 0}G")</span>
+					</div>
+				</div>
+
+				<div class="restart-btn" onclick="@OnRestartClicked">重新开始对局</div>
+			</div>
+		</div>
+	}
+
+</root>
+
+@code {
+	private int _seenBannerSerial;
+	private TimeSince _bannerTimer = 10f;
+	private string _lastBannerTitle = "";
+	private string _lastBannerSubtitle = "";
+
+	protected override void OnUpdate()
+	{
+		var director = DirectorSystem.Current;
+		if ( director.IsValid() && director.BannerSerial != _seenBannerSerial )
+		{
+			_seenBannerSerial = director.BannerSerial;
+			_lastBannerTitle = director.BannerTitle;
+			_lastBannerSubtitle = director.BannerSubtitle;
+			_bannerTimer = 0f;
+		}
+	}
+
+	private void OnRestartClicked()
+	{
+		MatchSystem.Current?.RequestRestartMatch();
+	}
+
+	private static string GetCycleCaption( DirectorSystem director )
+	{
+		if ( director is null ) return "SDAY";
+		if ( director.State == DirectorState.Finale ) return "FINALE · 终局";
+		return $"第 {Math.Min( director.CycleIndex, director.CyclesBeforeFinale )}/{director.CyclesBeforeFinale} 轮";
+	}
+
+	private static string GetDirectorLabel( DirectorState state ) => state switch
+	{
+		DirectorState.Relax => "喘息整备",
+		DirectorState.Buildup => "蓄压试探",
+		DirectorState.Peak => "尸潮爆发",
+		DirectorState.Finale => "终局防线",
+		_ => "待命"
+	};
+
+	private static string GetDirectorClass( DirectorState state ) => state switch
+	{
+		DirectorState.Relax => "state-relax",
+		DirectorState.Peak => "state-peak",
+		DirectorState.Finale => "state-finale",
+		_ => "state-buildup"
+	};
+
+	private static string GetEndTitle( MatchSystem match ) => match.EndReason switch
+	{
+		MatchEndReason.FinaleSurvived => "终局守卫成功",
+		MatchEndReason.TeamWiped => "全队阵亡 · 防线崩溃",
+		MatchEndReason.GuardDied => "守卫阵亡 · 任务失败",
+		_ => "对局结束"
+	};
+
+	private static string GetEndSubtitle( MatchSystem match ) => match.EndReason switch
+	{
+		MatchEndReason.FinaleSurvived => "小队成功抵御终局尸潮，护送守卫存活至最后！",
+		MatchEndReason.TeamWiped => "所有队员同时倒下，防线失去支援。",
+		MatchEndReason.GuardDied => "守卫生命归零，防线失守。",
+		_ => ""
+	};
+
+	private static string FormatDuration( float seconds )
+	{
+		var span = TimeSpan.FromSeconds( Math.Max( 0, (int)seconds ) );
+		return $"{(int)span.TotalMinutes:00}:{span.Seconds:00}";
+	}
+
+	protected override int BuildHash()
+	{
+		var match = MatchSystem.Current;
+		var director = DirectorSystem.Current;
+		var guard = GuardNpc.Current;
+		var sp = SdayPlayer.Local;
+		var player = sp?.Player ?? Player.LocalPlayer;
+
+		return HashCode.Combine(
+			HashCode.Combine( match?.State, match?.EndReason, match?.AlivePlayerCount, match?.TotalPlayerCount, (int)(match?.MatchElapsedSeconds ?? 0f) ),
+			HashCode.Combine( director?.State, director?.CycleIndex, (int)((director?.Intensity ?? 0f) * 20f), (int)(director?.StateTimeRemaining ?? 0f), director?.AliveEnemyCount, director?.BannerSerial ),
+			HashCode.Combine( (int)(guard?.Health ?? 0f), guard?.IsUnderAttack, guard?.IsRoaming ),
+			HashCode.Combine( sp?.Credits, sp?.Kills, sp?.StatusBanner, sp?.IsShopVisible ),
+			HashCode.Combine( player?.IsDead, (int)(player?.RespawnRemaining ?? 0f), (int)((player?.DamageFlash ?? 0f) * 20f), _bannerTimer < 3.0f )
+		);
+	}
+}

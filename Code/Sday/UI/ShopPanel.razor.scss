@@ -1,0 +1,182 @@
+.shop-backdrop {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: rgba(6, 9, 14, 0.58);
+	pointer-events: all;
+}
+
+.shop-modal {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	width: 680px;
+	padding: 20px 24px;
+	background-color: rgba(12, 15, 20, 0.96);
+	border: 1px solid rgba(247, 196, 77, 0.45);
+	border-radius: 8px;
+}
+
+.shop-header {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.shop-title-group {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 10px;
+}
+
+.shop-title {
+	font-size: 20px;
+	font-weight: 800;
+	color: #f7c44d;
+}
+
+.shop-badge {
+	font-size: 12px;
+	font-weight: 700;
+	padding: 3px 8px;
+	border-radius: 4px;
+
+	&.open {
+		background-color: rgba(74, 222, 128, 0.18);
+		color: #4ade80;
+		border: 1px solid rgba(74, 222, 128, 0.45);
+	}
+
+	&.locked {
+		background-color: rgba(239, 68, 68, 0.16);
+		color: #f87171;
+		border: 1px solid rgba(239, 68, 68, 0.4);
+	}
+}
+
+.shop-header-right {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 12px;
+}
+
+.shop-balance {
+	font-size: 17px;
+	font-weight: 800;
+	color: #f7c44d;
+}
+
+.shop-close {
+	padding: 5px 10px;
+	font-size: 12px;
+	background-color: rgba(255, 255, 255, 0.08);
+	border: 1px solid rgba(255, 255, 255, 0.2);
+	border-radius: 4px;
+	cursor: pointer;
+
+	&:hover {
+		background-color: rgba(255, 255, 255, 0.16);
+	}
+}
+
+.services-row {
+	display: flex;
+	flex-direction: row;
+	gap: 12px;
+}
+
+.service-btn {
+	flex-grow: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 12px 14px;
+	border-radius: 6px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	background-color: rgba(255, 255, 255, 0.04);
+
+	&.enabled {
+		cursor: pointer;
+		border-color: rgba(247, 196, 77, 0.45);
+		background-color: rgba(247, 196, 77, 0.1);
+
+		&:hover {
+			background-color: rgba(247, 196, 77, 0.2);
+		}
+	}
+
+	&.disabled {
+		opacity: 0.45;
+	}
+}
+
+.weapons-grid {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.weapon-card {
+	width: 150px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px;
+	border-radius: 6px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	background-color: rgba(255, 255, 255, 0.04);
+
+	&.affordable {
+		cursor: pointer;
+		border-color: rgba(247, 196, 77, 0.45);
+
+		&:hover {
+			background-color: rgba(247, 196, 77, 0.18);
+		}
+	}
+
+	&.owned {
+		border-color: rgba(74, 222, 128, 0.45);
+		background-color: rgba(74, 222, 128, 0.08);
+		.item-price { color: #4ade80; }
+	}
+
+	&.unavailable {
+		opacity: 0.48;
+	}
+}
+
+.weapon-top {
+	display: flex;
+	flex-direction: row;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.slot-tag {
+	font-size: 11px;
+	color: rgba(243, 244, 246, 0.58);
+}
+
+.item-name {
+	font-size: 14px;
+	font-weight: 700;
+	color: #f8fafc;
+}
+
+.item-meta {
+	font-size: 11px;
+	color: rgba(243, 244, 246, 0.65);
+}
+
+.item-price {
+	font-size: 13px;
+	font-weight: 800;
+	color: #f7c44d;
+}

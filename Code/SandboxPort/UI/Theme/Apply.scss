@@ -1,0 +1,9 @@
+@import "/SandboxPort/UI/Theme/Light.scss";
+
+.sandbox-light
+{
+	@include component-theme;
+}
+
+@import "/SandboxPort/UI/Theme/Dark.scss";
+@include component-theme;

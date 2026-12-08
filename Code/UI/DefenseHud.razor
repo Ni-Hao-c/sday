@@ -1,0 +1,263 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@inherits PanelComponent
+@namespace ZombieDefense
+
+<root class="@(IsEndScreen ? "end-screen" : "")">
+	@{
+		var manager = DefenseGameManager.Current;
+		var core = DefenseCore.Current;
+		var player = Player.LocalPlayer;
+		var defense = DefensePlayer.Local;
+		var coreFrac = core?.HealthFraction ?? 0f;
+		var coreDanger = coreFrac <= 0.35f;
+		var coreHit = core?.IsUnderAttack == true;
+		var isPrep = manager?.Phase == DefensePhase.Prep;
+		var isCombat = manager?.Phase == DefensePhase.Combat;
+	}
+
+	@if ( player is { IsAlive: true } && player.DamageFlash > 0.02f && !IsEndScreen )
+	{
+		<div class="damage-vignette" style="opacity: @($"{player.DamageFlash * 0.72f:0.00}")"></div>
+	}
+
+	<div class="hud-top-left @(coreHit ? "under-attack" : "") @(coreDanger ? "critical" : "")">
+		<div class="wave-badge">
+			<span class="badge-label">WAVE</span>
+			<span class="badge-value">@(manager?.CurrentWave ?? 0)<span class="badge-total">/@(manager?.TotalWaves ?? 5)</span></span>
+		</div>
+
+		<div class="divider"></div>
+
+		<div class="core-block">
+			<div class="core-row">
+				<span class="core-title">
+					防御核心
+					@if ( coreHit )
+					{
+						<span class="alert-tag">受击</span>
+					}
+				</span>
+				<span class="core-hp">@($"{core?.Health ?? 0:0}")<span class="core-max"> / @($"{core?.MaxHealth ?? 500:0}")</span></span>
+			</div>
+			<div class="core-track">
+				<div class="core-fill @(coreDanger ? "danger" : coreFrac <= 0.65f ? "warn" : "")" style="width: @($"{coreFrac * 100f:0.0}%")"></div>
+			</div>
+		</div>
+
+		<div class="divider"></div>
+
+		<div class="phase-block @(isCombat ? "combat" : isPrep ? "prep" : "")">
+			<span class="phase-label">@GetPhaseLabel( manager )</span>
+			<span class="phase-value">@GetPhaseValue( manager )</span>
+		</div>
+	</div>
+
+	@if ( !IsEndScreen && !string.IsNullOrEmpty( _waveAnnouncement ) && _sinceWaveAnnouncement < 2.6f && player is not { IsDead: true } )
+	{
+		<div class="wave-banner @(_waveAnnouncementCombat ? "combat" : "prep")">
+			<div class="wave-banner-title">@_waveAnnouncement</div>
+			@if ( !string.IsNullOrEmpty( _waveAnnouncementSub ) )
+			{
+				<div class="wave-banner-sub">@_waveAnnouncementSub</div>
+			}
+		</div>
+	}
+
+	@if ( defense is not null && !IsEndScreen )
+	{
+		@if ( !string.IsNullOrEmpty( defense.StatusBanner ) && player is not { IsDead: true } )
+		{
+			<div class="toast">@defense.StatusBanner</div>
+		}
+
+		@if ( player is { IsDead: true } )
+		{
+			var progress = Math.Clamp( 1f - player.RespawnRemaining / DefenseCatalog.PlayerRespawnSeconds, 0f, 1f ) * 100f;
+			<div class="death-overlay">
+				<div class="death-card">
+					<div class="death-title">你已阵亡</div>
+					@if ( !string.IsNullOrEmpty( player.DeathReason ) )
+					{
+						<div class="death-reason">@player.DeathReason</div>
+					}
+					<div class="death-progress-track">
+						<div class="death-progress-fill" style="width: @($"{progress:0.0}%")"></div>
+					</div>
+					<div class="death-sub">@($"{player.RespawnRemaining:0.0}s 后重返战场")</div>
+				</div>
+			</div>
+		}
+
+		@if ( player is not { IsDead: true } )
+		{
+			var credits = defense.Credits;
+			var turrets = defense.OwnedTurretCount;
+			var canRefill = credits >= DefensePlayer.AmmoRefillCost;
+			var canRepair = credits >= DefenseCatalog.RepairCost && core is { IsDestroyed: false } && core.Health < core.MaxHealth;
+			var canTurret = credits >= DefenseCatalog.TurretCost && turrets < DefenseCatalog.MaxTurretsPerPlayer;
+
+			<div class="defense-dock">
+				<div class="dock-stats">
+					<div class="stat-item gold">
+						<span class="stat-label">金币</span>
+						<span class="stat-num">@($"{credits} G")</span>
+					</div>
+					<div class="stat-sep"></div>
+					<div class="stat-item">
+						<span class="stat-label">击杀</span>
+						<span class="stat-num">@defense.Kills</span>
+					</div>
+					<div class="stat-sep"></div>
+					<div class="stat-item">
+						<span class="stat-label">炮塔</span>
+						<span class="stat-num">@($"{turrets}/{DefenseCatalog.MaxTurretsPerPlayer}")</span>
+					</div>
+				</div>
+
+				<div class="dock-actions">
+					<div class="action-chip @(canRefill ? "ready" : "disabled")">
+						<span class="keycap">8</span>
+						<span class="action-name">补满弹药</span>
+						<span class="action-cost">@($"{DefensePlayer.AmmoRefillCost}G")</span>
+					</div>
+					<div class="action-chip @(canRepair ? "ready" : "disabled")">
+						<span class="keycap">9</span>
+						<span class="action-name">修复核心</span>
+						<span class="action-cost">@($"{DefenseCatalog.RepairCost}G")</span>
+					</div>
+					<div class="action-chip @(canTurret ? "ready" : "disabled")">
+						<span class="keycap">E</span>
+						<span class="action-name">部署炮塔</span>
+						<span class="action-cost">@($"{DefenseCatalog.TurretCost}G")</span>
+					</div>
+					@if ( isPrep )
+					{
+						<div class="action-chip start-wave">
+							<span class="keycap">F</span>
+							<span class="action-name">提前开波</span>
+						</div>
+					}
+				</div>
+
+				<div class="dock-sub">1–5 / 滚轮 切换 11 把武器  ·  Q 上一把  ·  Tab 计分板</div>
+			</div>
+		}
+	}
+
+	@if ( IsEndScreen && manager is not null )
+	{
+		var won = manager.Phase == DefensePhase.Victory;
+		<div class="overlay">
+			<div class="modal @(won ? "win" : "lose")">
+				<div class="modal-badge">@(won ? "MISSION COMPLETE" : "DEFENSE BREACHED")</div>
+				<div class="modal-title @(won ? "win" : "lose")">
+					@(won ? "守卫成功" : "核心被摧毁")
+				</div>
+				<div class="modal-stats">
+					<div class="modal-stat">
+						<span class="ms-label">到达波次</span>
+						<span class="ms-val">@manager.CurrentWave / @manager.TotalWaves</span>
+					</div>
+					<div class="modal-stat">
+						<span class="ms-label">总击杀</span>
+						<span class="ms-val">@manager.TotalKills</span>
+					</div>
+					<div class="modal-stat">
+						<span class="ms-label">核心剩余</span>
+						<span class="ms-val">@($"{core?.Health ?? 0:0}")</span>
+					</div>
+				</div>
+				<div class="restart-btn" onclick="@(() => manager.RequestRestart())">再来一局</div>
+			</div>
+		</div>
+	}
+</root>
+
+@code
+{
+	private bool IsEndScreen => DefenseGameManager.Current is { Phase: DefensePhase.Victory or DefensePhase.Defeat };
+
+	private DefensePhase _lastPhase = DefensePhase.Waiting;
+	private int _lastWave;
+	private string _waveAnnouncement = "";
+	private string _waveAnnouncementSub = "";
+	private bool _waveAnnouncementCombat;
+	private RealTimeSince _sinceWaveAnnouncement = 10f;
+
+	protected override void OnUpdate()
+	{
+		var manager = DefenseGameManager.Current;
+		if ( !manager.IsValid() ) return;
+
+		if ( manager.Phase != _lastPhase || manager.CurrentWave != _lastWave )
+		{
+			if ( manager.Phase == DefensePhase.Combat )
+			{
+				_waveAnnouncement = $"第 {manager.CurrentWave} 波尸潮来袭";
+				_waveAnnouncementSub = $"来袭数量 {manager.ZombiesRemaining} · 守住防御核心";
+				_waveAnnouncementCombat = true;
+				_sinceWaveAnnouncement = 0f;
+			}
+			else if ( manager.Phase == DefensePhase.Prep && _lastPhase == DefensePhase.Combat )
+			{
+				_waveAnnouncement = $"第 {_lastWave} 波已击退";
+				_waveAnnouncementSub = $"获得清波奖励 · 准备迎接第 {manager.CurrentWave} 波";
+				_waveAnnouncementCombat = false;
+				_sinceWaveAnnouncement = 0f;
+			}
+
+			_lastPhase = manager.Phase;
+			_lastWave = manager.CurrentWave;
+		}
+	}
+
+	private static string GetPhaseLabel( DefenseGameManager manager ) => manager?.Phase switch
+	{
+		DefensePhase.Prep => "备战倒计时",
+		DefensePhase.Combat => "剩余僵尸",
+		DefensePhase.Victory => "战斗结束",
+		DefensePhase.Defeat => "防线失守",
+		_ => "等待开始"
+	};
+
+	private static string GetPhaseValue( DefenseGameManager manager ) => manager?.Phase switch
+	{
+		DefensePhase.Prep => $"{MathF.Ceiling( manager.PhaseTimeRemaining ):0}s",
+		DefensePhase.Combat => $"{manager.ZombiesRemaining}",
+		DefensePhase.Victory => "胜利",
+		DefensePhase.Defeat => "失败",
+		_ => "--"
+	};
+
+	protected override int BuildHash()
+	{
+		var manager = DefenseGameManager.Current;
+		var core = DefenseCore.Current;
+		var player = Player.LocalPlayer;
+		var defense = DefensePlayer.Local;
+
+		return HashCode.Combine(
+			HashCode.Combine(
+				manager?.Phase,
+				manager?.CurrentWave,
+				manager?.ZombiesRemaining,
+				(int)MathF.Ceiling( manager?.PhaseTimeRemaining ?? 0f ),
+				manager?.TotalKills,
+				_sinceWaveAnnouncement < 2.6f,
+				_waveAnnouncement ),
+			HashCode.Combine(
+				(int)(core?.Health ?? 0f),
+				core?.IsUnderAttack,
+				defense?.Credits,
+				defense?.Kills,
+				defense?.OwnedTurretCount,
+				defense?.StatusBanner,
+				player?.IsDead,
+				HashCode.Combine(
+					player?.DeathReason,
+					(int)((player?.RespawnRemaining ?? 0f) * 10f),
+					(int)((player?.DamageFlash ?? 0f) * 20f) ) ) );
+	}
+}
